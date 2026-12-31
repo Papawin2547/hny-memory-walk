@@ -24,23 +24,24 @@ export function App() {
   const joystickRef = useRef<JoystickVector>({ x: 0, y: 0 });
   const soundRef = useRef<SoundEngine | null>(null);
 
-  if (!soundRef.current) {
-    soundRef.current = new SoundEngine(APP_CONFIG.bgmUrl);
-  }
-
   useEffect(() => {
-    const engine = soundRef.current;
+    const engine = new SoundEngine({
+      bgmUrl: APP_CONFIG.bgmUrl,
+      bgmYoutubeId: APP_CONFIG.bgmYoutubeId,
+    });
+    soundRef.current = engine;
 
-    const unlockOnFirstGesture = () => {
-      void engine?.unlock();
+    const unlockOnGesture = () => {
+      void engine.unlock();
     };
-    window.addEventListener('pointerdown', unlockOnFirstGesture, { once: true });
-    window.addEventListener('keydown', unlockOnFirstGesture, { once: true });
+    window.addEventListener('pointerdown', unlockOnGesture);
+    window.addEventListener('keydown', unlockOnGesture);
 
     return () => {
-      window.removeEventListener('pointerdown', unlockOnFirstGesture);
-      window.removeEventListener('keydown', unlockOnFirstGesture);
-      engine?.dispose();
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+      engine.dispose();
+      soundRef.current = null;
     };
   }, []);
 

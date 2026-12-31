@@ -32,4 +32,15 @@ describe('SoundEngine', () => {
     expect(engine.isMuted()).toBe(true);
     engine.dispose();
   });
+
+  it('accepts an optional bgmYoutubeId without throwing in headless mode', async () => {
+    const engine = new SoundEngine({ bgmYoutubeId: 'pYUOAP1JaAo' });
+    await expect(engine.unlock()).resolves.toBeUndefined();
+    expect(() => engine.playButtonClick()).not.toThrow();
+    engine.setMuted(true);
+    expect(engine.isMuted()).toBe(true);
+    engine.setMuted(false);
+    expect(engine.isMuted()).toBe(false);
+    expect(() => engine.dispose()).not.toThrow();
+  });
 });

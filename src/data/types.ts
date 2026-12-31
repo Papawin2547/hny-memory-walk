@@ -42,8 +42,10 @@ export interface AppConfig {
   subtitle: string;
   yearLabel: string;
   startButtonText: string;
-  /** ถ้าอยากใส่เพลงเอง ให้วางไฟล์ไว้ใน public/music.mp3 แล้วใส่ '/music.mp3' (ปล่อยว่างไว้จะใช้เสียงกล่องดนตรีในตัว) */
+  /** ถ้าอยากใส่เพลง MP3 เอง ให้วางไฟล์ไว้ใน public/music.mp3 แล้วใส่ 'music.mp3' */
   bgmUrl?: string;
+  /** YouTube Video ID สำหรับเปิดเพลงพื้นหลังผ่าน YouTube IFrame Player API */
+  bgmYoutubeId?: string;
   chapters: MemoryChapter[];
   finale: FinaleConfig;
   summaryHighlights: MemoryStat[];

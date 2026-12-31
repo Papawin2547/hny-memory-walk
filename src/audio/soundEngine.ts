@@ -1,52 +1,73 @@
-// Warm cozy celesta / music-box progression (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+// Fallback cozy celesta / music-box progression (used only if no bgmUrl/bgmYoutubeId or if YouTube fails)
 const MELODY_SEQUENCE: ReadonlyArray<{ melody: number | null; bass?: number; chord?: readonly number[] }> = [
-  // Bar 1: Fmaj7
-  { melody: 698.46, bass: 174.61, chord: [349.23, 440.0, 523.25] }, // F5
-  { melody: 880.0 },                                                // A5
-  { melody: 1046.5 },                                               // C6
-  { melody: 987.77 },                                               // B5
-  // Bar 2: Em7
-  { melody: 783.99, bass: 164.81, chord: [329.63, 392.0, 493.88] }, // G5
-  { melody: 659.25 },                                               // E5
-  { melody: 783.99 },                                               // G5
-  { melody: 880.0 },                                                // A5
-  // Bar 3: Dm7
-  { melody: 698.46, bass: 146.83, chord: [293.66, 349.23, 440.0] }, // F5
-  { melody: 659.25 },                                               // E5
-  { melody: 587.33 },                                               // D5
-  { melody: 659.25 },                                               // E5
-  // Bar 4: Cmaj7
-  { melody: 523.25, bass: 130.81, chord: [261.63, 329.63, 392.0] }, // C5
-  { melody: 659.25 },                                               // E5
-  { melody: 783.99 },                                               // G5
-  { melody: null },
-  // Bar 5: Fmaj7 variation
-  { melody: 880.0, bass: 174.61, chord: [349.23, 440.0, 523.25] },  // A5
-  { melody: 1046.5 },                                               // C6
-  { melody: 1174.66 },                                              // D6
-  { melody: 1046.5 },                                               // C6
-  // Bar 6: Em7 variation
-  { melody: 987.77, bass: 164.81, chord: [329.63, 392.0, 493.88] }, // B5
-  { melody: 783.99 },                                               // G5
-  { melody: 659.25 },                                               // E5
-  { melody: 783.99 },                                               // G5
-  // Bar 7: Dm7 -> G7
-  { melody: 698.46, bass: 146.83, chord: [293.66, 349.23, 440.0] }, // F5
-  { melody: 587.33 },                                               // D5
-  { melody: 659.25, bass: 196.0 },                                  // E5 over G
-  { melody: 587.33 },                                               // D5
-  // Bar 8: Cmaj7 resolution
-  { melody: 523.25, bass: 130.81, chord: [261.63, 329.63, 392.0] }, // C5
-  { melody: 783.99 },                                               // G5
-  { melody: 1046.5 },                                               // C6
+  { melody: 698.46, bass: 174.61, chord: [349.23, 440.0, 523.25] },
+  { melody: 880.0 },
+  { melody: 1046.5 },
+  { melody: 987.77 },
+  { melody: 783.99, bass: 164.81, chord: [329.63, 392.0, 493.88] },
+  { melody: 659.25 },
+  { melody: 783.99 },
+  { melody: 880.0 },
+  { melody: 698.46, bass: 146.83, chord: [293.66, 349.23, 440.0] },
+  { melody: 659.25 },
+  { melody: 587.33 },
+  { melody: 659.25 },
+  { melody: 523.25, bass: 130.81, chord: [261.63, 329.63, 392.0] },
+  { melody: 659.25 },
+  { melody: 783.99 },
   { melody: null },
 ];
+
+export interface SoundEngineOptions {
+  bgmUrl?: string;
+  bgmYoutubeId?: string;
+}
+
+interface YTPlayerLike {
+  playVideo: () => void;
+  pauseVideo: () => void;
+  mute: () => void;
+  unMute: () => void;
+  setVolume: (vol: number) => void;
+  getPlayerState?: () => number;
+  destroy: () => void;
+}
+
+interface YTNamespace {
+  Player: new (
+    element: HTMLElement | string,
+    config: {
+      height: string;
+      width: string;
+      videoId: string;
+      playerVars: Record<string, string | number>;
+      events: {
+        onReady?: () => void;
+        onStateChange?: (e: { data: number }) => void;
+        onError?: () => void;
+      };
+    }
+  ) => YTPlayerLike;
+}
+
+declare global {
+  interface Window {
+    YT?: YTNamespace;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private warmFilter: BiquadFilterNode | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
+  private ytPlayer: YTPlayerLike | null = null;
+  private ytContainer: HTMLDivElement | null = null;
+  private ytReady = false;
+  private ytPlaying = false;
+  private ytFailed = false;
+  private wantPlay = false;
   private loopTimer: ReturnType<typeof setInterval> | null = null;
   private stepIndex = 0;
   private footAlternate = false;
@@ -54,9 +75,113 @@ export class SoundEngine {
   private unlocked = false;
   private lastStepTime = 0;
   private readonly bgmUrl?: string;
+  private readonly bgmYoutubeId?: string;
 
-  constructor(bgmUrl?: string) {
-    this.bgmUrl = bgmUrl;
+  constructor(options?: string | SoundEngineOptions) {
+    if (typeof options === 'string') {
+      this.bgmUrl = options;
+    } else if (options) {
+      this.bgmUrl = options.bgmUrl;
+      this.bgmYoutubeId = options.bgmYoutubeId;
+    }
+
+    if (this.bgmYoutubeId && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      this.preloadYoutubePlayer(this.bgmYoutubeId);
+    }
+  }
+
+  private preloadYoutubePlayer(videoId: string): void {
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.left = '-9999px';
+    container.style.bottom = '0';
+    container.style.width = '1px';
+    container.style.height = '1px';
+    container.style.opacity = '0.001';
+    container.style.pointerEvents = 'none';
+    container.setAttribute('aria-hidden', 'true');
+
+    const target = document.createElement('div');
+    container.appendChild(target);
+    document.body.appendChild(container);
+    this.ytContainer = container;
+
+    const createPlayer = () => {
+      if (!window.YT?.Player || !this.ytContainer) return;
+      try {
+        this.ytPlayer = new window.YT.Player(target, {
+          height: '1',
+          width: '1',
+          videoId,
+          playerVars: {
+            autoplay: 0,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            loop: 1,
+            playlist: videoId,
+            playsinline: 1,
+            rel: 0,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: () => {
+              this.ytReady = true;
+              if (this.wantPlay && !this.muted) {
+                this.tryPlayYoutube();
+              }
+            },
+            onStateChange: (e) => {
+              // 1 = PLAYING, 0 = ENDED
+              if (e.data === 1) {
+                this.ytPlaying = true;
+              } else if (e.data === 0 && !this.muted) {
+                this.ytPlayer?.playVideo();
+              }
+            },
+            onError: () => {
+              this.ytFailed = true;
+              this.ytPlaying = false;
+              if (this.wantPlay && !this.muted) {
+                this.ensureContext();
+                this.startMusicBoxLoop();
+              }
+            },
+          },
+        });
+      } catch {
+        this.ytFailed = true;
+      }
+    };
+
+    if (window.YT?.Player) {
+      createPlayer();
+      return;
+    }
+
+    const prevCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prevCallback?.();
+      createPlayer();
+    };
+
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  }
+
+  private tryPlayYoutube(): void {
+    if (!this.ytPlayer || !this.ytReady || this.ytFailed || this.muted) return;
+    try {
+      this.ytPlayer.unMute();
+      this.ytPlayer.setVolume(45);
+      this.ytPlayer.playVideo();
+    } catch {
+      // Ignore autoplay rejections; next user gesture will retry
+    }
   }
 
   private getAudioContextCtor(): typeof AudioContext | null {
@@ -99,6 +224,13 @@ export class SoundEngine {
   }
 
   async unlock(): Promise<void> {
+    this.wantPlay = true;
+
+    // Trigger YouTube playback synchronously inside the user gesture for iOS/Chrome autoplay rules
+    if (this.bgmYoutubeId && !this.ytFailed && !this.ytPlaying && !this.muted) {
+      this.tryPlayYoutube();
+    }
+
     const ctx = this.ensureContext();
     if (ctx && ctx.state === 'suspended') {
       await ctx.resume().catch(() => undefined);
@@ -106,6 +238,10 @@ export class SoundEngine {
 
     if (this.unlocked) return;
     this.unlocked = true;
+
+    if (this.bgmYoutubeId && !this.ytFailed) {
+      return;
+    }
 
     if (this.bgmUrl && typeof Audio !== 'undefined') {
       try {
@@ -132,7 +268,6 @@ export class SoundEngine {
       this.stepIndex += 1;
 
       if (step.melody) {
-        // Music-box fundamental + gentle sparkling overtone
         this.playTone(step.melody, 0.13, 1.45, 'sine', 0);
         this.playTone(step.melody * 2, 0.028, 0.55, 'triangle', 0);
       }
@@ -194,6 +329,20 @@ export class SoundEngine {
     if (this.bgmAudio) {
       this.bgmAudio.volume = muted ? 0 : 0.42;
     }
+    if (this.ytPlayer && this.ytReady && !this.ytFailed) {
+      try {
+        if (muted) {
+          this.ytPlayer.mute();
+          this.ytPlayer.pauseVideo();
+          this.ytPlaying = false;
+        } else {
+          this.wantPlay = true;
+          this.tryPlayYoutube();
+        }
+      } catch {
+        // Ignore player state errors
+      }
+    }
   }
 
   isMuted(): boolean {
@@ -251,6 +400,18 @@ export class SoundEngine {
     if (this.bgmAudio) {
       this.bgmAudio.pause();
       this.bgmAudio = null;
+    }
+    if (this.ytPlayer) {
+      try {
+        this.ytPlayer.destroy();
+      } catch {
+        // Ignore teardown errors
+      }
+      this.ytPlayer = null;
+    }
+    if (this.ytContainer) {
+      this.ytContainer.remove();
+      this.ytContainer = null;
     }
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);

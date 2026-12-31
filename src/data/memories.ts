@@ -15,7 +15,8 @@ export const APP_CONFIG: AppConfig = {
   subtitle: 'ชวนเดินย้อนดูเรื่องราวของเราตลอดปีที่ผ่านมาด้วยกันนะ 🤍',
   yearLabel: '2026 Memory Walk',
   startButtonText: 'เริ่มออกเดินทาง',
-  // bgmUrl: '/music.mp3', // หากต้องการใช้เพลงของคุณเอง ให้วางไฟล์ที่ public/music.mp3 แล้วเอาคอมเมนต์ออก
+  // เพลงพื้นหลัง: BIRDS OF A FEATHER - Relaxing Kalimba Music (Billie Eilish)
+  bgmYoutubeId: 'pYUOAP1JaAo',
   chapters: [
     {
       id: 'jan-feb',
