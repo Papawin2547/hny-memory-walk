@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize2, X } from 'lucide-react';
 import { getPlaceholderSvg } from '../data/placeholderArt';
 import type { MemoryChapter } from '../data/types';
 import { useModalDialog } from './useModalDialog';
@@ -14,13 +14,41 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   useModalDialog(dialogRef, chapter !== null, onClose);
 
   useEffect(() => {
     setPhotoIndex(0);
     setFailedUrls(new Set());
+    setIsFullscreen(false);
   }, [chapter?.id]);
+
+  // If fullscreen lightbox is open, pressing Esc closes the lightbox first instead of the whole modal
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !isFullscreen) return;
+
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      setIsFullscreen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && (chapter?.photos.length ?? 0) > 1) {
+        setPhotoIndex((i) => (i + 1) % (chapter?.photos.length ?? 1));
+      } else if (e.key === 'ArrowLeft' && (chapter?.photos.length ?? 0) > 1) {
+        const len = chapter?.photos.length ?? 1;
+        setPhotoIndex((i) => (i - 1 + len) % len);
+      }
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isFullscreen, chapter?.photos.length]);
 
   const photos = chapter?.photos ?? [];
   const currentPhoto = photos[photoIndex];
@@ -43,7 +71,7 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
   return (
     <dialog
       ref={dialogRef}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: isFullscreen ? 'none' : 'any' } as Record<string, string>)}
       aria-labelledby={chapter?.title.trim() ? 'memory-modal-title' : 'memory-modal-period'}
       className="cute-dialog w-full"
     >
@@ -72,24 +100,36 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
             </button>
           </div>
 
-          {/* Polaroid Photo Frame with Carousel */}
+          {/* Polaroid Photo Frame with Carousel + Click to Zoom Fullscreen */}
           <div className="relative mt-4 overflow-hidden rounded-[22px] bg-[#FAF8F5] p-2.5 shadow-[inset_0_0_0_1px_rgba(50,46,59,0.06)]">
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-[#F3F1F7]">
+            <div className="group relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-[#F3F1F7]">
               <img
                 src={resolvedSrc}
-                alt={currentPhoto?.caption ?? chapter.title}
+                alt={currentPhoto?.caption ?? chapter.periodLabel}
                 onError={handleImageError}
-                className="h-full w-full object-cover"
+                onClick={() => setIsFullscreen(true)}
+                className="h-full w-full cursor-zoom-in object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               />
+
+              {/* Subtle Click-to-Expand Hint Badge */}
+              <button
+                type="button"
+                aria-label="ดูรูปขนาดเต็ม"
+                onClick={() => setIsFullscreen(true)}
+                className="glass-pill absolute right-2.5 bottom-2.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#322E3B] opacity-85 transition-all hover:scale-105 hover:opacity-100"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
 
               {hasMultiple && (
                 <>
                   <button
                     type="button"
                     aria-label="รูปก่อนหน้า"
-                    onClick={() =>
-                      setPhotoIndex((i) => (i - 1 + photos.length) % photos.length)
-                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPhotoIndex((i) => (i - 1 + photos.length) % photos.length);
+                    }}
                     className="glass-pill absolute top-1/2 left-2.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#322E3B] transition-transform hover:scale-105"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -97,7 +137,10 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
                   <button
                     type="button"
                     aria-label="รูปถัดไป"
-                    onClick={() => setPhotoIndex((i) => (i + 1) % photos.length)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPhotoIndex((i) => (i + 1) % photos.length);
+                    }}
                     className="glass-pill absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#322E3B] transition-transform hover:scale-105"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -120,7 +163,7 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
                     type="button"
                     aria-label={`ดูรูปที่ ${idx + 1}`}
                     onClick={() => setPhotoIndex(idx)}
-                    className={`h-1.5 rounded-full transition-all ${
+                    className={`h-1.5 cursor-pointer rounded-full transition-all ${
                       idx === photoIndex ? 'w-5 bg-[#322E3B]' : 'w-1.5 bg-[#D4CFDF]'
                     }`}
                   />
@@ -138,7 +181,11 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
               {chapter.title}
             </h1>
           )}
-          <p className={`${chapter.title.trim() ? 'mt-2.5' : 'mt-4'} whitespace-pre-line text-sm leading-7 text-[#4E485B]`}>
+          <p
+            className={`${
+              chapter.title.trim() ? 'mt-2.5' : 'mt-4'
+            } whitespace-pre-line text-sm leading-7 text-[#4E485B]`}
+          >
             {chapter.story}
           </p>
 
@@ -163,6 +210,71 @@ export function MemoryModal({ chapter, chapterIndex, onClose }: MemoryModalProps
               เดินต่อกันเลย
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Fullscreen Lightbox Overlay (renders cleanly inside native top-layer <dialog>) */}
+      {chapter && isFullscreen && (
+        <div
+          onClick={() => setIsFullscreen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B1822]/92 p-4 backdrop-blur-md"
+        >
+          {/* Top Bar: Photo Counter & Close Button */}
+          <div className="fixed inset-x-0 top-0 flex items-center justify-between p-4 sm:p-6">
+            <div className="rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+              {chapter.periodLabel}
+              {hasMultiple ? ` • ${photoIndex + 1} / ${photos.length}` : ''}
+            </div>
+
+            <button
+              type="button"
+              aria-label="ปิดรูปขนาดเต็ม"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsFullscreen(false);
+              }}
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition-colors hover:bg-white/25"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Full Uncropped Image */}
+          <img
+            src={resolvedSrc}
+            alt={currentPhoto?.caption ?? chapter.periodLabel}
+            onError={handleImageError}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[86dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+          />
+
+          {/* Prev / Next Navigation in Fullscreen */}
+          {hasMultiple && (
+            <>
+              <button
+                type="button"
+                aria-label="รูปก่อนหน้า"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhotoIndex((i) => (i - 1 + photos.length) % photos.length);
+                }}
+                className="fixed top-1/2 left-3 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:left-6"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+              <button
+                type="button"
+                aria-label="รูปถัดไป"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhotoIndex((i) => (i + 1) % photos.length);
+                }}
+                className="fixed top-1/2 right-3 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:right-6"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            </>
+          )}
         </div>
       )}
     </dialog>

@@ -26,6 +26,7 @@ export interface SoundEngineOptions {
 interface YTPlayerLike {
   playVideo: () => void;
   pauseVideo: () => void;
+  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
   mute: () => void;
   unMute: () => void;
   setVolume: (vol: number) => void;
@@ -136,6 +137,7 @@ export class SoundEngine {
               if (e.data === 1) {
                 this.ytPlaying = true;
               } else if (e.data === 0 && !this.muted) {
+                this.ytPlayer?.seekTo?.(0, true);
                 this.ytPlayer?.playVideo();
               }
             },
