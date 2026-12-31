@@ -23,7 +23,9 @@ export function FinaleCard({
         </h2>
 
         <p className="mt-3 text-sm leading-7 text-[#534D60]">{finale.message}</p>
-        <p className="mt-2.5 text-xs font-medium text-[#8B829B]">— {finale.signature}</p>
+        {finale.signature.trim() && (
+          <p className="mt-2.5 text-xs font-medium text-[#8B829B]">— {finale.signature}</p>
+        )}
 
         {/* Minimal Pill Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
